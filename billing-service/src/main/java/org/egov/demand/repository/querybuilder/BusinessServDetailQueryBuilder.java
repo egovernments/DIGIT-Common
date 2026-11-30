@@ -43,9 +43,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.egov.demand.model.BusinessServiceDetail;
 import org.egov.demand.web.contract.BusinessServiceDetailCriteria;
+import org.egov.tracer.model.CustomException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -66,40 +68,53 @@ public class BusinessServDetailQueryBuilder {
     private void prepareWhereClause(final StringBuilder selectQuery, final List<Object> preparedStatementValues,
                                     final BusinessServiceDetailCriteria businessServiceDetailCriteria) {
 
-        selectQuery.append(" WHERE ");
+        // Searches are always scoped to one tenant; a blank tenantId must not widen the search to all tenants
+        if (StringUtils.isBlank(businessServiceDetailCriteria.getTenantId()))
+            throw new CustomException("EG_BS_TENANTID_REQUIRED", "tenantId is mandatory for business service search");
 
-        if (StringUtils.isNotBlank(businessServiceDetailCriteria.getTenantId())) {
-            selectQuery.append(" businessservice.tenantId = ? ");
-            preparedStatementValues.add(businessServiceDetailCriteria.getTenantId());
-        }
+        List<String> conditions = new ArrayList<>();
+        conditions.add("businessservice.tenantId = ?");
+        preparedStatementValues.add(businessServiceDetailCriteria.getTenantId());
 
         if (!CollectionUtils.isEmpty(businessServiceDetailCriteria.getBusinessService()))
-            selectQuery.append(" and businessservice.businessservice IN " +
-                    getQueryForCollection(businessServiceDetailCriteria.getBusinessService()));
+            conditions.add("businessservice.businessservice IN " +
+                    getQueryForCollection(businessServiceDetailCriteria.getBusinessService(), preparedStatementValues));
 
-        if (businessServiceDetailCriteria.getId() != null && !businessServiceDetailCriteria.getId().isEmpty())
-            selectQuery.append(" and businessservice.id IN " + getQueryForCollection(businessServiceDetailCriteria.getId()));
+        if (!CollectionUtils.isEmpty(businessServiceDetailCriteria.getId()))
+            conditions.add("businessservice.id IN " +
+                    getQueryForCollection(businessServiceDetailCriteria.getId(), preparedStatementValues));
 
+        selectQuery.append(" WHERE ").append(String.join(" AND ", conditions));
     }
 
-    public String prepareQueryForValidation(List<BusinessServiceDetail> businessServiceDetailList, String mode) {
-        String baseQuery = "select exists (SELECT * FROM {schema}.EGBS_BUSINESS_SERVICE_DETAILS businessservice where ";
-        StringBuilder whereClause = new StringBuilder();
-        int count = 0;
+    /**
+     * Builds an EXISTS query that checks whether any of the given business service
+     * details clash with an existing row. The values are added to
+     * preparedStatementValues in the order of the placeholders.
+     */
+    public String prepareQueryForValidation(List<BusinessServiceDetail> businessServiceDetailList, String mode,
+                                            final List<Object> preparedStatementValues) {
+        List<String> groups = new ArrayList<>();
         for (BusinessServiceDetail businessServiceDetail : businessServiceDetailList) {
-            whereClause = whereClause.append(" ( ");
-            if (StringUtils.isNotBlank(businessServiceDetail.getBusinessService()))
-                whereClause = whereClause.append("businessservice.businessservice = '").append(businessServiceDetail.getBusinessService()).append("' and ");
-            if ("edit".equalsIgnoreCase(mode))
-                whereClause = whereClause.append(" businessservice.id != '").append(businessServiceDetail.getId()).append("' and ");
-            if (StringUtils.isNotBlank(businessServiceDetail.getTenantId()))
-                whereClause = whereClause.append(" businessservice.tenantId = '").append(businessServiceDetail.getTenantId()).append("')");
-
-            count++;
-            if (businessServiceDetailList.size() > count)
-                whereClause = whereClause.append(" or ");
+            List<String> conditions = new ArrayList<>();
+            if (StringUtils.isNotBlank(businessServiceDetail.getBusinessService())) {
+                conditions.add("businessservice.businessservice = ?");
+                preparedStatementValues.add(businessServiceDetail.getBusinessService());
+            }
+            if ("edit".equalsIgnoreCase(mode)) {
+                conditions.add("businessservice.id != ?");
+                preparedStatementValues.add(String.valueOf(businessServiceDetail.getId()));
+            }
+            if (StringUtils.isNotBlank(businessServiceDetail.getTenantId())) {
+                conditions.add("businessservice.tenantId = ?");
+                preparedStatementValues.add(businessServiceDetail.getTenantId());
+            }
+            if (!conditions.isEmpty())
+                groups.add("(" + String.join(" AND ", conditions) + ")");
         }
-        return baseQuery.concat(whereClause.toString()).concat(" )");
+        String whereClause = groups.isEmpty() ? "FALSE" : String.join(" OR ", groups);
+        return "SELECT EXISTS (SELECT * FROM {schema}.EGBS_BUSINESS_SERVICE_DETAILS businessservice WHERE "
+                + whereClause + ")";
     }
 
     public String getInsertQuery() {
@@ -114,14 +129,19 @@ public class BusinessServDetailQueryBuilder {
                 "WHERE tenantid = ? and id = ?;";
     }
 
-    private String getQueryForCollection(Set<String> values) {
+    private String getQueryForCollection(Set<String> values, List<Object> preparedStatementValues) {
         StringBuilder query = new StringBuilder();
         if (!values.isEmpty()) {
-            String[] list = values.toArray(new String[values.size()]);
-            query.append(" ('" + list[0] + "'");
-            for (int i = 1; i < values.size(); i++)
-                query.append("," + "'" + list[i] + "'");
+            query.append(" (").append(getPlaceholders(values.size()));
+            preparedStatementValues.addAll(values);
         }
         return query.append(")").toString();
+    }
+
+    private static String getPlaceholders(int count) {
+        StringBuilder placeholders = new StringBuilder("?");
+        for (int i = 1; i < count; i++)
+            placeholders.append(",?");
+        return placeholders.toString();
     }
 }
