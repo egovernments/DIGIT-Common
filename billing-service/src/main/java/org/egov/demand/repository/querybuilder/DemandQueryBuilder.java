@@ -135,6 +135,8 @@ public class DemandQueryBuilder {
 		
 		query.append("AND dmd.status='ACTIVE' ");
 		
+		// The OR'd groups are wrapped in one set of parentheses so that the tenant
+		// and status filters apply to every business service, not just the first
 		boolean orFlag = false;
 		for (Entry<String, Set<String>> consumerCode : businessConsumercodeMap.entrySet()) {
 			
@@ -144,17 +146,19 @@ public class DemandQueryBuilder {
 			if(consumerCodes!=null && !consumerCodes.isEmpty()){
 				
 				if(orFlag)
-					query.append("OR");
+					query.append(" OR");
 				else
-					query.append("AND");
+					query.append("AND (");
 				
-				query.append(" dmd.businessservice=? AND dmd.consumercode IN ("
-						+getIdQueryForStrings(consumerCodes)+")");
+				query.append(" (dmd.businessservice=? AND dmd.consumercode IN ("
+						+getIdQueryForStrings(consumerCodes)+"))");
 				preparedStmtList.add(businessService);
 				addToPreparedStatement(preparedStmtList, consumerCodes);
 				orFlag=true;
 			}
 		}
+		if (orFlag)
+			query.append(" ) ");
 		
 		return query.toString();
 				}

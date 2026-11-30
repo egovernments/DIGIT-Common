@@ -84,7 +84,10 @@ public class CollectionConfigQueryBuilder {
 	private void addWhereClause(StringBuilder selectQuery, List preparedStatementValues,
 			CollectionConfigGetRequest collectionConfigGetRequest) {
 
-		if (collectionConfigGetRequest.getId() == null && collectionConfigGetRequest.getEffectiveFrom() == null
+		// An empty id list is treated as no id filter, since "IN ()" is invalid SQL
+		boolean hasIds = collectionConfigGetRequest.getId() != null && !collectionConfigGetRequest.getId().isEmpty();
+
+		if (!hasIds && collectionConfigGetRequest.getEffectiveFrom() == null
 				&& collectionConfigGetRequest.getName() == null && collectionConfigGetRequest.getTenantId() == null)
 			return;
 
@@ -97,7 +100,7 @@ public class CollectionConfigQueryBuilder {
 			preparedStatementValues.add(collectionConfigGetRequest.getTenantId());
 		}
 
-		if (collectionConfigGetRequest.getId() != null) {
+		if (hasIds) {
 			isAppendAndClause = addAndClauseIfRequired(isAppendAndClause, selectQuery);
 			selectQuery.append(" c.id IN " + getIdQuery(collectionConfigGetRequest.getId()));
 		}

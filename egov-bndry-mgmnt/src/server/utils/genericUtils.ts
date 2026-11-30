@@ -479,9 +479,10 @@ async function getFinalUpdatedResponse(result: any, responseData: any, request: 
 
 /* Fetches data from the database */
 async function searchGeneratedResources(searchQuery: any, locale: any) {
+  const { tenantId, hierarchyType, id, status , referenceId} = searchQuery;
+  // Resolved outside the try block so an invalid tenantId keeps its 400 status
+  const tableName = getTableName(config?.DB_CONFIG.DB_GENERATED_TEMPLATE_TABLE_NAME, tenantId);
   try {
-    const { tenantId, hierarchyType, id, status , referenceId} = searchQuery;
-    const tableName = getTableName(config?.DB_CONFIG.DB_GENERATED_TEMPLATE_TABLE_NAME, tenantId);
     let queryString = `SELECT * FROM ${tableName} WHERE `;
     let queryConditions: string[] = [];
     let queryValues: any[] = [];
@@ -596,9 +597,10 @@ export async function callGenerate(request: any, type: any, enableCaching = fals
 
 /* Fetches data from the database */
 async function searchGeneratedBoundaryResources(searchQuery : any, locale : any) {
+  const {tenantId, hierarchyType, id, status, referenceId } = searchQuery;
+  // Resolved outside the try block so an invalid tenantId keeps its 400 status
+  const tableName = getTableName(config?.DB_CONFIG.DB_GENERATED_RESOURCE_DETAILS_TABLE_NAME, tenantId);
   try {
-    const {tenantId, hierarchyType, id, status, referenceId } = searchQuery;
-    const tableName = getTableName(config?.DB_CONFIG.DB_GENERATED_RESOURCE_DETAILS_TABLE_NAME, tenantId);
     let queryString = `SELECT * FROM ${tableName} WHERE `;
     let queryConditions: string[] = [];
     let queryValues: any[] = [];

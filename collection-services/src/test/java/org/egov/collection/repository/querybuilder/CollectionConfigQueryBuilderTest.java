@@ -69,7 +69,7 @@ class CollectionConfigQueryBuilderTest {
         ArrayList<Object> objectList = new ArrayList<>();
         assertEquals(
                 "SELECT c.keyname as key, cv.value as value FROM {schema}.egcl_configuration c JOIN {schema}.egcl_configurationvalues cv"
-                        + " ON c.id = cv.keyid WHERE cv.tenantId = ? AND c.id IN () AND c.keyname = ? AND cv.effectiveFrom = ?"
+                        + " ON c.id = cv.keyid WHERE cv.tenantId = ? AND c.keyname = ? AND cv.effectiveFrom = ?"
                         + " ORDER BY keyname ASC LIMIT ? OFFSET ?",
                 this.collectionConfigQueryBuilder.getQuery(collectionConfigGetRequest, objectList));
         verify(collectionConfigGetRequest, atLeast(1)).getPageNumber();
@@ -98,7 +98,7 @@ class CollectionConfigQueryBuilderTest {
         when(collectionConfigGetRequest.getId()).thenReturn(new ArrayList<>());
         ArrayList<Object> objectList = new ArrayList<>();
         assertEquals("SELECT c.keyname as key, cv.value as value FROM {schema}.egcl_configuration c JOIN {schema}.egcl_configurationvalues cv"
-                + " ON c.id = cv.keyid WHERE cv.tenantId = ? AND c.id IN () AND cv.effectiveFrom = ? ORDER BY keyname ASC"
+                + " ON c.id = cv.keyid WHERE cv.tenantId = ? AND cv.effectiveFrom = ? ORDER BY keyname ASC"
                 + " LIMIT ? OFFSET ?", this.collectionConfigQueryBuilder.getQuery(collectionConfigGetRequest, objectList));
         verify(collectionConfigGetRequest, atLeast(1)).getPageNumber();
         verify(collectionConfigGetRequest, atLeast(1)).getPageSize();
@@ -126,7 +126,7 @@ class CollectionConfigQueryBuilderTest {
         when(collectionConfigGetRequest.getId()).thenReturn(new ArrayList<>());
         ArrayList<Object> objectList = new ArrayList<>();
         assertEquals("SELECT c.keyname as key, cv.value as value FROM {schema}.egcl_configuration c JOIN {schema}.egcl_configurationvalues cv"
-                + " ON c.id = cv.keyid WHERE c.id IN () AND c.keyname = ? AND cv.effectiveFrom = ? ORDER BY keyname ASC"
+                + " ON c.id = cv.keyid WHERE c.keyname = ? AND cv.effectiveFrom = ? ORDER BY keyname ASC"
                 + " LIMIT ? OFFSET ?", this.collectionConfigQueryBuilder.getQuery(collectionConfigGetRequest, objectList));
         verify(collectionConfigGetRequest, atLeast(1)).getPageNumber();
         verify(collectionConfigGetRequest, atLeast(1)).getPageSize();
@@ -152,7 +152,7 @@ class CollectionConfigQueryBuilderTest {
         when(collectionConfigGetRequest.getId()).thenReturn(new ArrayList<>());
         ArrayList<Object> objectList = new ArrayList<>();
         assertEquals("SELECT c.keyname as key, cv.value as value FROM {schema}.egcl_configuration c JOIN {schema}.egcl_configurationvalues cv"
-                + " ON c.id = cv.keyid WHERE cv.tenantId = ? AND c.id IN () AND c.keyname = ? ORDER BY keyname ASC LIMIT"
+                + " ON c.id = cv.keyid WHERE cv.tenantId = ? AND c.keyname = ? ORDER BY keyname ASC LIMIT"
                 + " ? OFFSET ?", this.collectionConfigQueryBuilder.getQuery(collectionConfigGetRequest, objectList));
         verify(collectionConfigGetRequest, atLeast(1)).getPageNumber();
         verify(collectionConfigGetRequest, atLeast(1)).getPageSize();
@@ -160,7 +160,7 @@ class CollectionConfigQueryBuilderTest {
         verify(collectionConfigGetRequest, atLeast(1)).getSortBy();
         verify(collectionConfigGetRequest, atLeast(1)).getSortOrder();
         verify(collectionConfigGetRequest, atLeast(1)).getTenantId();
-        verify(collectionConfigGetRequest).getEffectiveFrom();
+        verify(collectionConfigGetRequest, atLeast(1)).getEffectiveFrom();
         verify(collectionConfigGetRequest, atLeast(1)).getId();
         assertEquals(4, objectList.size());
     }

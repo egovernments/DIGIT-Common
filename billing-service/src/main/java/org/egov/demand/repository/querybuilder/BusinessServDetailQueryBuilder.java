@@ -47,6 +47,7 @@ import org.egov.tracer.model.CustomException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -67,40 +68,53 @@ public class BusinessServDetailQueryBuilder {
     private void prepareWhereClause(final StringBuilder selectQuery, final List<Object> preparedStatementValues,
                                     final BusinessServiceDetailCriteria businessServiceDetailCriteria) {
 
-        selectQuery.append(" WHERE ");
+        // Searches are always scoped to one tenant; a blank tenantId must not widen the search to all tenants
+        if (StringUtils.isBlank(businessServiceDetailCriteria.getTenantId()))
+            throw new CustomException("EG_BS_TENANTID_REQUIRED", "tenantId is mandatory for business service search");
 
-        if (StringUtils.isNotBlank(businessServiceDetailCriteria.getTenantId())) {
-            selectQuery.append(" businessservice.tenantId = ? ");
-            preparedStatementValues.add(businessServiceDetailCriteria.getTenantId());
-        }
+        List<String> conditions = new ArrayList<>();
+        conditions.add("businessservice.tenantId = ?");
+        preparedStatementValues.add(businessServiceDetailCriteria.getTenantId());
 
         if (!CollectionUtils.isEmpty(businessServiceDetailCriteria.getBusinessService()))
-            selectQuery.append(" and businessservice.businessservice IN " +
+            conditions.add("businessservice.businessservice IN " +
                     getQueryForCollection(businessServiceDetailCriteria.getBusinessService(), preparedStatementValues));
 
-        if (businessServiceDetailCriteria.getId() != null && !businessServiceDetailCriteria.getId().isEmpty())
-            selectQuery.append(" and businessservice.id IN " + getQueryForCollection(businessServiceDetailCriteria.getId(), preparedStatementValues));
+        if (!CollectionUtils.isEmpty(businessServiceDetailCriteria.getId()))
+            conditions.add("businessservice.id IN " +
+                    getQueryForCollection(businessServiceDetailCriteria.getId(), preparedStatementValues));
 
+        selectQuery.append(" WHERE ").append(String.join(" AND ", conditions));
     }
 
-    public String prepareQueryForValidation(List<BusinessServiceDetail> businessServiceDetailList, String mode) {
-        String baseQuery = "select exists (SELECT * FROM {schema}.EGBS_BUSINESS_SERVICE_DETAILS businessservice where ";
-        StringBuilder whereClause = new StringBuilder();
-        int count = 0;
+    /**
+     * Builds an EXISTS query that checks whether any of the given business service
+     * details clash with an existing row. The values are added to
+     * preparedStatementValues in the order of the placeholders.
+     */
+    public String prepareQueryForValidation(List<BusinessServiceDetail> businessServiceDetailList, String mode,
+                                            final List<Object> preparedStatementValues) {
+        List<String> groups = new ArrayList<>();
         for (BusinessServiceDetail businessServiceDetail : businessServiceDetailList) {
-            whereClause = whereClause.append(" ( ");
-            if (StringUtils.isNotBlank(businessServiceDetail.getBusinessService()))
-                whereClause = whereClause.append("businessservice.businessservice = '").append(escapeLiteral(businessServiceDetail.getBusinessService())).append("' and ");
-            if ("edit".equalsIgnoreCase(mode))
-                whereClause = whereClause.append(" businessservice.id != '").append(escapeLiteral(String.valueOf(businessServiceDetail.getId()))).append("' and ");
-            if (StringUtils.isNotBlank(businessServiceDetail.getTenantId()))
-                whereClause = whereClause.append(" businessservice.tenantId = '").append(escapeLiteral(businessServiceDetail.getTenantId())).append("')");
-
-            count++;
-            if (businessServiceDetailList.size() > count)
-                whereClause = whereClause.append(" or ");
+            List<String> conditions = new ArrayList<>();
+            if (StringUtils.isNotBlank(businessServiceDetail.getBusinessService())) {
+                conditions.add("businessservice.businessservice = ?");
+                preparedStatementValues.add(businessServiceDetail.getBusinessService());
+            }
+            if ("edit".equalsIgnoreCase(mode)) {
+                conditions.add("businessservice.id != ?");
+                preparedStatementValues.add(String.valueOf(businessServiceDetail.getId()));
+            }
+            if (StringUtils.isNotBlank(businessServiceDetail.getTenantId())) {
+                conditions.add("businessservice.tenantId = ?");
+                preparedStatementValues.add(businessServiceDetail.getTenantId());
+            }
+            if (!conditions.isEmpty())
+                groups.add("(" + String.join(" AND ", conditions) + ")");
         }
-        return baseQuery.concat(whereClause.toString()).concat(" )");
+        String whereClause = groups.isEmpty() ? "FALSE" : String.join(" OR ", groups);
+        return "SELECT EXISTS (SELECT * FROM {schema}.EGBS_BUSINESS_SERVICE_DETAILS businessservice WHERE "
+                + whereClause + ")";
     }
 
     public String getInsertQuery() {
@@ -129,15 +143,5 @@ public class BusinessServDetailQueryBuilder {
         for (int i = 1; i < count; i++)
             placeholders.append(",?");
         return placeholders.toString();
-    }
-
-    /**
-     * Makes a value safe to embed in a single-quoted SQL literal. This method's
-     * signature returns only the query text, so the values cannot be bound.
-     */
-    private static String escapeLiteral(String value) {
-        if (value.indexOf('\\') >= 0 || value.indexOf('\u0000') >= 0)
-            throw new CustomException("EG_BS_INVALID_INPUT", "Backslash and null characters are not allowed in search values");
-        return value.replace("'", "''");
     }
 }

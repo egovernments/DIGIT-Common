@@ -39,7 +39,7 @@
  */
 package org.egov.demand.repository.querybuilder;
 
-import java.util.Date;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -84,29 +84,30 @@ public class TaxPeriodQueryBuilder {
                                     final TaxPeriodCriteria taxPeriodCriteria) {
 
 		String tenantId = taxPeriodCriteria.getTenantId();
-		selectQuery.append(" WHERE ");
+		// Searches are always scoped to one tenant; a blank tenantId must not widen the search to all tenants
+		if (StringUtils.isBlank(tenantId))
+			throw new CustomException("EG_BS_TENANTID_REQUIRED", "tenantId is mandatory for tax period search");
 
-        if (StringUtils.isNotBlank(tenantId)) {
-            selectQuery.append(" taxperiod.tenantId = ? ");
-            preparedStatementValues.add(taxPeriodCriteria.getTenantId());
-        }
+		List<String> conditions = new ArrayList<>();
+		conditions.add("taxperiod.tenantId = ?");
+		preparedStatementValues.add(tenantId);
 
         Set<String> service = taxPeriodCriteria.getService(); 
         if (service != null &&  !service.isEmpty()) {
-            selectQuery.append(" and taxperiod.service IN " + getQueryForCollection(service, preparedStatementValues));
+            conditions.add("taxperiod.service IN " + getQueryForCollection(service, preparedStatementValues));
         }
         
         PeriodCycle periodCycle = taxPeriodCriteria.getPeriodCycle();
         if(periodCycle != null){
-        	 selectQuery.append(" and taxperiod.periodcycle = ? ");
+        	 conditions.add("taxperiod.periodcycle = ?");
              preparedStatementValues.add(periodCycle.toString());
         }
         
 		if (taxPeriodCriteria.getFromDate() != null && taxPeriodCriteria.getToDate() != null) {
 			if (service != null && !service.isEmpty() && service.size() == 1 && periodCycle!=null) {
 				String servicePlaceholders = " (" + getPlaceholders(service.size()) + ")";
-				selectQuery.append(
-						" AND (fromdate >=  CASE WHEN ((SELECT fromdate FROM {schema}.egbs_taxperiod WHERE tenantId =? AND ( ? BETWEEN fromdate AND  todate)  "
+				conditions.add(
+						"(fromdate >=  CASE WHEN ((SELECT fromdate FROM {schema}.egbs_taxperiod WHERE tenantId =? AND ( ? BETWEEN fromdate AND  todate)  "
 								+ " AND service IN " + servicePlaceholders + " AND periodcycle=?) NOTNULL) "
 								+ "THEN "
 								+ "( SELECT fromdate FROM {schema}.egbs_taxperiod WHERE tenantId =? AND ( ? BETWEEN fromdate AND  todate)"
@@ -131,66 +132,77 @@ public class TaxPeriodQueryBuilder {
 				preparedStatementValues.addAll(service);
 				preparedStatementValues.add(periodCycle.toString());
 			} else {
-				if (taxPeriodCriteria.getFromDate() != null) {
-					selectQuery.append(" and taxperiod.fromdate >= ? ");
-					preparedStatementValues.add(taxPeriodCriteria.getFromDate());
-				}
-				if (taxPeriodCriteria.getToDate() != null) {
-					selectQuery.append(" and taxperiod.todate <= ? ");
-					preparedStatementValues.add(taxPeriodCriteria.getToDate());
-				}
+				conditions.add("taxperiod.fromdate >= ?");
+				preparedStatementValues.add(taxPeriodCriteria.getFromDate());
+				conditions.add("taxperiod.todate <= ?");
+				preparedStatementValues.add(taxPeriodCriteria.getToDate());
 			}
 		}
 
         if (StringUtils.isNotBlank(taxPeriodCriteria.getCode())) {
-            selectQuery.append(" and taxperiod.code = ? ");
+            conditions.add("taxperiod.code = ?");
             preparedStatementValues.add(taxPeriodCriteria.getCode());
         }
 
         Set<String> ids = taxPeriodCriteria.getId();
         if (ids != null && !ids.isEmpty())
-            selectQuery.append(" and taxperiod.id IN "+getQueryForCollection(ids, preparedStatementValues));
+            conditions.add("taxperiod.id IN " + getQueryForCollection(ids, preparedStatementValues));
         
         if(taxPeriodCriteria.getDate()!=null){
-        	selectQuery.append(" and taxperiod.fromdate <= ? and taxperiod.todate >= ? ");
+        	conditions.add("taxperiod.fromdate <= ? and taxperiod.todate >= ?");
         	preparedStatementValues.add(taxPeriodCriteria.getDate());
         	preparedStatementValues.add(taxPeriodCriteria.getDate());
         }
+
+        selectQuery.append(" WHERE ").append(String.join(" AND ", conditions));
     }
 
-	public String prepareQueryForValidation(List<TaxPeriod> taxPeriodList, String mode) {
-		
-		String baseQuery = "select exists (select * from {schema}.egbs_taxperiod taxperiod where ";
-		StringBuilder whereClause = new StringBuilder();
-		Long currDate = new Date().getTime();
-		int count = 0;
-		
+	/**
+	 * Builds an EXISTS query that checks whether any of the given tax periods clash
+	 * with an existing row (same keys and an overlapping date range). The values are
+	 * added to preparedStatementValues in the order of the placeholders.
+	 */
+	public String prepareQueryForValidation(List<TaxPeriod> taxPeriodList, String mode,
+			final List<Object> preparedStatementValues) {
+
+		List<String> groups = new ArrayList<>();
 		for (TaxPeriod taxPeriod : taxPeriodList) {
-			
-			whereClause = whereClause.append(" ( ");
-		
-			if (StringUtils.isNotBlank(taxPeriod.getService()))
-				whereClause = whereClause.append(" taxperiod.service = '").append(escapeLiteral(taxPeriod.getService()))
-						.append("' and ");
-			if (StringUtils.isNotBlank(taxPeriod.getCode()))
-				whereClause = whereClause.append(" taxperiod.code = '").append(escapeLiteral(taxPeriod.getCode())).append("' and ");
-			if ("edit".equalsIgnoreCase(mode))
-				whereClause = whereClause.append(" taxperiod.id != '").append(escapeLiteral(String.valueOf(taxPeriod.getId()))).append("' and ");
-			if (StringUtils.isNotBlank(taxPeriod.getTenantId()))
-				whereClause = whereClause.append(" taxperiod.tenantId = '").append(escapeLiteral(taxPeriod.getTenantId()))
-						.append("' and (( ");
+
+			List<String> conditions = new ArrayList<>();
+			if (StringUtils.isNotBlank(taxPeriod.getService())) {
+				conditions.add("taxperiod.service = ?");
+				preparedStatementValues.add(taxPeriod.getService());
+			}
+			if (StringUtils.isNotBlank(taxPeriod.getCode())) {
+				conditions.add("taxperiod.code = ?");
+				preparedStatementValues.add(taxPeriod.getCode());
+			}
+			if ("edit".equalsIgnoreCase(mode)) {
+				conditions.add("taxperiod.id != ?");
+				preparedStatementValues.add(String.valueOf(taxPeriod.getId()));
+			}
+			if (StringUtils.isNotBlank(taxPeriod.getTenantId())) {
+				conditions.add("taxperiod.tenantId = ?");
+				preparedStatementValues.add(taxPeriod.getTenantId());
+			}
 			// from and to dates validation
-			if (StringUtils.isNotBlank(taxPeriod.getFromDate().toString())
-					&& StringUtils.isNotBlank(taxPeriod.getToDate().toString()))
-				whereClause.append(taxPeriod.getFromDate() + " BETWEEN fromdate AND todate OR " + taxPeriod.getToDate()+
-						" BETWEEN fromdate AND todate)" + " OR (fromdate BETWEEN " + taxPeriod.getFromDate() + 
-						" AND "+ taxPeriod.getToDate() + " OR todate BETWEEN " + taxPeriod.getFromDate() + 
-						" AND "+ taxPeriod.getToDate() + ")))");
-			count++;
-			if (taxPeriodList.size() > count)
-				whereClause = whereClause.append(" or ");
+			Long fromDate = taxPeriod.getFromDate();
+			Long toDate = taxPeriod.getToDate();
+			if (fromDate != null && toDate != null) {
+				conditions.add("((? BETWEEN fromdate AND todate OR ? BETWEEN fromdate AND todate)"
+						+ " OR (fromdate BETWEEN ? AND ? OR todate BETWEEN ? AND ?))");
+				preparedStatementValues.add(fromDate);
+				preparedStatementValues.add(toDate);
+				preparedStatementValues.add(fromDate);
+				preparedStatementValues.add(toDate);
+				preparedStatementValues.add(fromDate);
+				preparedStatementValues.add(toDate);
+			}
+			if (!conditions.isEmpty())
+				groups.add("(" + String.join(" AND ", conditions) + ")");
 		}
-		return baseQuery.concat(whereClause.toString()).concat(" )");
+		String whereClause = groups.isEmpty() ? "FALSE" : String.join(" OR ", groups);
+		return "SELECT EXISTS (SELECT * FROM {schema}.egbs_taxperiod taxperiod WHERE " + whereClause + ")";
 	}
 
     private String getQueryForCollection(Set<String> values, List<Object> preparedStatementValues) {
@@ -207,15 +219,5 @@ public class TaxPeriodQueryBuilder {
         for (int i = 1; i < count; i++)
             placeholders.append(",?");
         return placeholders.toString();
-    }
-
-    /**
-     * Makes a value safe to embed in a single-quoted SQL literal. This method's
-     * signature returns only the query text, so the values cannot be bound.
-     */
-    private static String escapeLiteral(String value) {
-        if (value.indexOf('\\') >= 0 || value.indexOf('\u0000') >= 0)
-            throw new CustomException("EG_BS_INVALID_INPUT", "Backslash and null characters are not allowed in search values");
-        return value.replace("'", "''");
     }
 }

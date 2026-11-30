@@ -35,7 +35,7 @@ public class TaxHeadMasterQueryBuilder {
 		final StringBuilder selectQuery = new StringBuilder(BASE_QUERY);
 		log.info("get query");
 	    addWhereClause(selectQuery, preparedStatementValues, searchTaxHead);
-		addPagingClause(selectQuery, preparedStatementValues, searchTaxHead);
+		addOrderByClause(selectQuery);
 		log.info("Query from taxHeadMaster querybuilde for search : " + selectQuery);
 		return selectQuery.toString();
 	}
@@ -44,10 +44,7 @@ public class TaxHeadMasterQueryBuilder {
 	private void addWhereClause(final StringBuilder selectQuery, final List preparedStatementValues,
 			final TaxHeadMasterCriteria searchTaxHead) {
 		
-		if(searchTaxHead.getTenantId() == null && searchTaxHead.getService() == null
-				&& searchTaxHead.getName() == null && searchTaxHead.getCode() == null
-				&&searchTaxHead.getCategory() == null)
-			return;
+		// BASE_QUERY always has a tenantId placeholder, so it is always bound
 		preparedStatementValues.add(searchTaxHead.getTenantId());
 		
 		if(searchTaxHead.getService() != null){
@@ -84,25 +81,9 @@ public class TaxHeadMasterQueryBuilder {
 
 	}
 	
-	@SuppressWarnings({ "rawtypes" })
-	private void addPagingClause(final StringBuilder selectQuery, final List preparedStatementValues,
-			final TaxHeadMasterCriteria searchTaxHeads) {
+	private void addOrderByClause(final StringBuilder selectQuery) {
 		
 		selectQuery.append(" ORDER BY taxhead.validfrom,taxhead.code");
-
-		selectQuery.append(" LIMIT ?");
-	/*	long pageSize = Integer.parseInt(applicationProperties.commonsSearchPageSizeDefault());
-		if (searchTaxHeads.getSize() != null)
-			pageSize = searchTaxHeads.getSize();
-		preparedStatementValues.add(pageSize); // Set limit to pageSize
-
-		// handle offset here
-		selectQuery.append(" OFFSET ?");
-		long pageNumber = 0; // Default pageNo is zero meaning first page
-		if (searchTaxHeads.getOffset() != null)
-			pageNumber = searchTaxHeads.getOffset() - 1;
-		preparedStatementValues.add(pageNumber * pageSize); // Set offset to*/
-															// pageNo * pageSize
 	}
 	
 	private static String getIdQuery(Set<String> idList, List<Object> preparedStatementValues) {
