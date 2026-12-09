@@ -8,7 +8,6 @@
 # Docs: https://github.com/egovernments/DIGIT-DevOps/blob/master/docs/workflows/setup.md
 name: Build — Setup
 run-name: Build — Setup · ${{ inputs.mode }}
-
 on:
   workflow_dispatch:
     inputs:
@@ -36,14 +35,42 @@ on:
         default: master
         options:
           - master
+          - develop
+          - 2.12-beta
+          - 2.12.1
+          - ChangeLogsAndMigrateScript
+          - ISNE-594
+          - ISNE-640-PdfFix
+          - ISNE-757
+          - PdfIssueFix
+          - URBAN_LTS_UPGRADE
+          - bndry-mgmnt
+          - bs
+          - central_instance_changes
+          - debasishchakraborty-egovt-patch-1
+          - feature/ChangeLogAndVersionUpdate
+          - feature/DcoumentUploaderService
+          - feature/LTS_Upgrade
+          - hrms
+          - hrms-boundary
+          - hrms-boundary-individual
+          - hrms-boundary-individual-studio
+          - loki-master
+          - manastanmay-eGov-patch-1
+          - nitish-xstate
+          - onboard/code-build
+          - query-builder-parameter-binding
+          - salaudeenegov-patch-1
+          - sandbox
+          - whatsapp-service
+          - workflow-fix-dynamic-paths
       auth_mode:
         description: "Code Build /actions sign-in method (full mode; defaults to your last pick)"
         type: choice
         options:
-          - PAT     # paste a fine-grained token (default)
-          - OAuth   # Sign in with GitHub (via the shared broker Worker)
+          - PAT # paste a fine-grained token (default)
+          - OAuth # Sign in with GitHub (via the shared broker Worker)
         default: PAT
-
 jobs:
   setup:
     uses: egovernments/DIGIT-DevOps/.github/workflows/reusable-setup.yaml@reusable-build-v1
