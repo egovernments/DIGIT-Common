@@ -1,0 +1,1 @@
+{"service": "egov-apportion-service", "build_id": "48578341658", "scanned_at": "2026-12-10T15:17:45Z", "branch": "master", "commit": "fae0558283f8fb86120e126f31ba1b31fcaddfb0", "actor": "shivam-eGov", "status": "code-failed", "score": 4, "code": {"critical": 1, "high": 1, "medium": 0, "total": 2, "secrets": 0, "score": 4, "gate": "fail"}, "image": null, "build_count": 1}
