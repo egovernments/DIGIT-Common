@@ -1,0 +1,1 @@
+{"builds": [{"id": "48578341658", "scanned_at": "2026-12-10T15:17:44Z", "commit": "fae0558283f8fb86120e126f31ba1b31fcaddfb0", "branch": "master", "actor": "shivam-eGov", "status": "code-failed", "score": 4, "code": {"critical": 1, "high": 3, "medium": 2, "total": 6, "secrets": 0, "score": 4, "gate": "fail"}, "image": null}]}
