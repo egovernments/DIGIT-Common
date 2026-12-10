@@ -51,6 +51,7 @@ on:
           - feature/ChangeLogAndVersionUpdate
           - feature/DcoumentUploaderService
           - feature/LTS_Upgrade
+          - gh-pages
           - hrms
           - hrms-boundary
           - hrms-boundary-individual
